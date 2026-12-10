@@ -127,7 +127,9 @@ async function ladeVonBsh() {
     clearTimeout(timeout);
   }
   if (!response.ok) {
-    throw new Error(`BSH-Abfrage fehlgeschlagen: HTTP ${response.status}`);
+    const fehler = new Error(`BSH-Abfrage fehlgeschlagen: HTTP ${response.status}`);
+    fehler.httpStatus = response.status;
+    throw fehler;
   }
   const payload = await response.json();
   const features = payload.features || [];
@@ -165,6 +167,8 @@ async function ladeVonBsh() {
 function renderNachDatenupdate() {
   if (ausgewaehlteStation) renderSucheTab();
   renderFavoritenTab();
+  // Offenen Favoriten-Dialog mitziehen, sobald z. B. eine Tafel nachgeladen ist.
+  if (el.favoritenDialog.open && favoritenDialogLabel) renderFavoritenDialogInhalt(favoritenDialogLabel);
 }
 
 async function ladeGezeitenTafelIndex() {
@@ -383,6 +387,9 @@ function formatiereTagesTitel(zeit, jetzt) {
   morgen.setDate(morgen.getDate() + 1);
   if (istGleicherTag(zeit, jetzt)) return 'Heute';
   if (istGleicherTag(zeit, morgen)) return 'Morgen';
+  const gestern = new Date(jetzt);
+  gestern.setDate(gestern.getDate() - 1);
+  if (istGleicherTag(zeit, gestern)) return 'Gestern';
   return new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }).format(zeit);
 }
 
@@ -949,6 +956,11 @@ function renderFavoritenTab() {
 
 function oeffneFavoritenDialog(label) {
   favoritenDialogLabel = label;
+  renderFavoritenDialogInhalt(label);
+  el.favoritenDialog.showModal();
+}
+
+function renderFavoritenDialogInhalt(label) {
   el.favoritenDialogTitel.textContent = label;
   el.favoritenDialogWasserstand.innerHTML = '';
   el.favoritenDialogWasserstand.appendChild(renderWasserstandFuerKarte(label));
@@ -957,16 +969,22 @@ function oeffneFavoritenDialog(label) {
   const ereignisse = stationen.get(label)?.ereignisse || [];
   const zeitraum = { von: jetzt, bis: new Date(jetzt.getTime() + 5 * 86400000) };
   const tafel = gezeitenTafelFuer(label);
-  const gefiltert = tafel
+  const kommende = tafel
     ? mischeEreignisse(ereignisse, tafel.ereignisse, zeitraum)
     : filtereEreignisseImZeitraum(ereignisse, zeitraum);
+  // Wie im Suche-Tab: das zuletzt vergangene HW/NW voranstellen (ausgegraut).
+  const rueckblick = { von: new Date(jetzt.getTime() - 24 * 3600000), bis: jetzt };
+  const vergangene = tafel
+    ? mischeEreignisse(ereignisse, tafel.ereignisse, rueckblick)
+    : filtereEreignisseImZeitraum(ereignisse, rueckblick);
+  const anker = ermittleLetztesEreignis(vergangene, jetzt);
+  const gefiltert = anker ? [anker, ...kommende] : kommende;
   el.favoritenDialogListe.innerHTML = '';
   el.favoritenDialogListe.appendChild(
     gefiltert.length > 0
       ? baueGruppierteListe(gefiltert, jetzt)
       : baueLeereListenHinweis('Für die nächsten 5 Tage liegen keine Gezeiten in der BSH-Vorhersage vor.'),
   );
-  el.favoritenDialog.showModal();
 }
 
 function schliesseFavoritenDialog() {
@@ -1261,6 +1279,19 @@ function initFarbschema() {
 
 // ---------- Daten-Refresh ----------
 
+// Übersetzt einen Ladefehler in eine verständliche Ursache. Hinweis: Fehlerseiten
+// des BSH (z. B. 502) kommen ohne CORS-Header, der Browser meldet sie daher nur
+// als allgemeinen Netzwerkfehler — bei bestehender Verbindung liegt es dann
+// praktisch immer am BSH-Server.
+function beschreibeLadefehler(err) {
+  if (!navigator.onLine) return 'Keine Internetverbindung.';
+  if (err?.name === 'AbortError') return 'Der BSH-Server antwortet nicht (Zeitüberschreitung).';
+  if (err?.httpStatus >= 500) return `Störung beim BSH-Server (Fehler ${err.httpStatus}).`;
+  if (err?.httpStatus) return `Der BSH-Server hat die Anfrage abgelehnt (Fehler ${err.httpStatus}).`;
+  if (err instanceof TypeError) return 'BSH-Server derzeit nicht erreichbar (Störung oder Wartung beim BSH).';
+  return 'Der BSH-Server hat keine verwertbaren Daten geliefert.';
+}
+
 async function aktualisiereDaten({ zeigeFehler = false } = {}) {
   try {
     const neueStationen = await ladeVonBsh();
@@ -1274,15 +1305,16 @@ async function aktualisiereDaten({ zeigeFehler = false } = {}) {
     if (aktiverTab === 'brunsbuettel') renderBrunsbuettelTab();
   } catch (err) {
     console.error(err);
+    const ursache = beschreibeLadefehler(err);
     if (stationen.size > 0) {
       // Wir haben noch (gecachte) Daten — nur dezent auf den Fehler hinweisen.
       if (zeigeFehler) {
-        zeigeBanner('Aktualisierung fehlgeschlagen — zeige weiterhin den zuletzt geladenen Stand.', {
+        zeigeBanner(`Aktualisierung fehlgeschlagen: ${ursache} Angezeigt wird der zuletzt geladene Stand.`, {
           fehler: true,
         });
       }
     } else {
-      zeigeBanner('Gezeiten konnten nicht geladen werden. Bitte Internetverbindung prüfen.', {
+      zeigeBanner(`Gezeiten konnten nicht geladen werden: ${ursache}`, {
         fehler: true,
         mitErneutButton: true,
       });
