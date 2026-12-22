@@ -1,0 +1,237 @@
+// Reine Rechenfunktionen der Strömungs-Pipeline (ohne Netz und Dateisystem, damit testbar).
+// Ablauf und Format: siehe docs/PLAN-stroemungskarte.md, Abschnitte 4 und 5.
+
+export const FORMAT = 'stroemung-v2';
+export const SKALA = 0.025; // m/s je Int8-Stufe (≈ 0,05 kn)
+export const FEHLWERT = -128; // Zelle zu diesem Zeitpunkt ohne Wert (z. B. trockengefallen)
+export const SCHRITT_MS = 15 * 60 * 1000;
+export const SCHRITTE_JE_TAG = 96;
+export const SCHRITTE_JE_BLOCK = 12; // 3 h
+export const MAX_KOMPONENTE_MS = 4; // größer = unplausibel
+const TAG_MS = 24 * 3600 * 1000;
+
+// Die vier BSH-Gebiete der Elbe. Priorität: In Überlappungen gilt das Gebiet mit der höheren
+// Zahl (feinere Auflösung vor gröberer, bei gleicher Auflösung stromaufwärts vor stromabwärts).
+// grenzen: Ausdehnung des BSH-Gitters (gemessen 12/2026), dient dem Zuschnitt der Überlappungen.
+export const GEBIETE = [
+  {
+    id: 'AusAlt',
+    titel: 'Außenelbe – Altenbruch',
+    dezimation: 2,
+    prioritaet: 1,
+    grenzen: { lat: [53.850309, 54.0394], lon: [8.3061, 8.749191] },
+  },
+  {
+    id: 'CuxBru',
+    titel: 'Cuxhaven – Brunsbüttel',
+    dezimation: 1,
+    prioritaet: 2,
+    grenzen: { lat: [53.820285, 53.9494], lon: [8.681109, 9.24921] },
+  },
+  {
+    id: 'BruPag',
+    titel: 'Brunsbüttel – Pagensand',
+    dezimation: 1,
+    prioritaet: 3,
+    grenzen: { lat: [53.650333, 53.8994], lon: [9.200565, 9.58254] },
+  },
+  {
+    id: 'PagHam',
+    titel: 'Pagensand – Hamburg',
+    dezimation: 1,
+    prioritaet: 4,
+    grenzen: { lat: [53.500313, 53.6994], lon: [9.300567, 9.899226] },
+  },
+];
+
+const NAME_MUSTER = /^Current_([A-Za-z]+)_(\d{4})(\d{2})(\d{2})(\d{2})_(\d{2})\.grb2$/;
+
+// "Current_CuxBru_2026120912_02.grb2" -> { gebiet, laufMs, laufText, tagMs }
+// tagMs = UTC-Mitternacht des Vorhersagetags. Beobachtet (12/2026, Dateiköpfe geprüft):
+//   Lauf 00 UTC: _00 = Lauftag, _01 = Folgetag;  Lauf 12 UTC: _01 = Lauftag, _02 = Folgetag.
+// Die VV-Zählung beginnt also mit dem Tag, in dem der Lauf beginnt, beim 12-UTC-Lauf um eins
+// verschoben. Die Zeitachse jeder Datei wird zusätzlich geprüft (pruefeZeitachse).
+export function leseDateiname(name) {
+  const m = NAME_MUSTER.exec(name);
+  if (!m) return null;
+  const [, gebiet, j, mo, t, h, vv] = m;
+  const laufMs = Date.UTC(+j, +mo - 1, +t, +h);
+  const versatz = Number(vv) - (Number(h) >= 12 ? 1 : 0);
+  const tagMs = Date.UTC(+j, +mo - 1, +t) + versatz * TAG_MS;
+  return { name, gebiet, laufMs, laufText: `${j}${mo}${t}${h}`, tagMs };
+}
+
+export function utcMitternacht(ms) {
+  const d = new Date(ms);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+// Zieltage: heute, morgen, übermorgen (UTC-Mitternacht).
+export function zielTage(jetztMs, anzahl = 3) {
+  const heute = utcMitternacht(jetztMs);
+  return Array.from({ length: anzahl }, (_, k) => heute + k * TAG_MS);
+}
+
+export function tagText(tagMs) {
+  return new Date(tagMs).toISOString().slice(0, 10).replaceAll('-', '');
+}
+
+// Für jedes Gebiet und jeden Zieltag die Datei des neuesten Laufs, der diesen Tag abdeckt.
+// Ergebnis: Map gebietId -> Map tagMs -> Dateiinfo (fehlende Kombinationen fehlen in der Map).
+export function waehleDateien(namen, tage, gebietIds = GEBIETE.map((g) => g.id)) {
+  const auswahl = new Map(gebietIds.map((id) => [id, new Map()]));
+  for (const name of namen) {
+    const info = leseDateiname(name);
+    if (!info || !auswahl.has(info.gebiet) || !tage.includes(info.tagMs)) continue;
+    const jeTag = auswahl.get(info.gebiet);
+    const bisher = jeTag.get(info.tagMs);
+    if (!bisher || info.laufMs > bisher.laufMs) jeTag.set(info.tagMs, info);
+  }
+  return auswahl;
+}
+
+// Prüft, dass eine gelesene Datei genau den erwarteten Tag in 96 lückenlosen Schritten abdeckt
+// (BSH: 00:15 bis 24:00 UTC). Wirft mit verständlicher Meldung.
+export function pruefeZeitachse(zeiten, tagMs) {
+  if (zeiten.length !== SCHRITTE_JE_TAG) {
+    throw new Error(`Erwartet ${SCHRITTE_JE_TAG} Zeitschritte, gefunden ${zeiten.length}.`);
+  }
+  zeiten.forEach((t, k) => {
+    const soll = tagMs + (k + 1) * SCHRITT_MS;
+    if (t !== soll) {
+      throw new Error(`Zeitschritt ${k} ist ${new Date(t).toISOString()}, erwartet ${new Date(soll).toISOString()}.`);
+    }
+  });
+}
+
+// Blöcke von d×d Gitterpunkten mitteln (nur gültige Werte). d = 1 lässt das Gitter unverändert.
+// Liefert Gitter der Zellmittelpunkte und je Zeitschritt ein u- und v-Feld (NaN = kein Wert).
+export function verdichte(datei, d) {
+  const { grid, zeiten, u, v } = datei;
+  const ni = Math.floor(grid.ni / d);
+  const nj = Math.floor(grid.nj / d);
+  const mittle = (feld) => {
+    if (d === 1) return feld;
+    const aus = new Float32Array(ni * nj);
+    for (let jj = 0; jj < nj; jj++) {
+      for (let ii = 0; ii < ni; ii++) {
+        let summe = 0;
+        let anzahl = 0;
+        for (let j = jj * d; j < (jj + 1) * d; j++) {
+          for (let i = ii * d; i < (ii + 1) * d; i++) {
+            const w = feld[j * grid.ni + i];
+            if (Number.isFinite(w)) {
+              summe += w;
+              anzahl += 1;
+            }
+          }
+        }
+        aus[jj * ni + ii] = anzahl > 0 ? summe / anzahl : NaN;
+      }
+    }
+    return aus;
+  };
+  return {
+    gitter: {
+      ni,
+      nj,
+      lat0: grid.lat0 + ((d - 1) / 2) * grid.dlat,
+      lon0: grid.lon0 + ((d - 1) / 2) * grid.dlon,
+      dlat: d * grid.dlat,
+      dlon: d * grid.dlon,
+    },
+    zeiten,
+    u: u.map(mittle),
+    v: v.map(mittle),
+  };
+}
+
+function inGrenzen(lat, lon, g) {
+  return lat >= g.lat[0] && lat <= g.lat[1] && lon >= g.lon[0] && lon <= g.lon[1];
+}
+
+// Indizes der Zellen, die gespeichert werden: Wasser (zu irgendeinem Zeitpunkt ein Wert) und
+// nicht im Bereich eines Gebiets mit höherer Priorität.
+export function waehleZellen(feld, gebietId, gebiete = GEBIETE) {
+  const eigenes = gebiete.find((g) => g.id === gebietId);
+  const vorrang = gebiete.filter((g) => g.prioritaet > eigenes.prioritaet);
+  const { gitter, u } = feld;
+  const zellen = [];
+  for (let j = 0; j < gitter.nj; j++) {
+    const lat = gitter.lat0 + j * gitter.dlat;
+    for (let i = 0; i < gitter.ni; i++) {
+      const lon = gitter.lon0 + i * gitter.dlon;
+      if (vorrang.some((g) => inGrenzen(lat, lon, g.grenzen))) continue;
+      const p = j * gitter.ni + i;
+      if (u.some((f) => Number.isFinite(f[p]))) zellen.push(p);
+    }
+  }
+  return Uint32Array.from(zellen);
+}
+
+// Unplausible Werte (zu große Strömung) melden, bevor kodiert wird.
+export function pruefeWerte(feld, zellen) {
+  let max = 0;
+  for (let t = 0; t < feld.u.length; t++) {
+    for (const p of zellen) {
+      for (const w of [feld.u[t][p], feld.v[t][p]]) {
+        if (Number.isFinite(w)) max = Math.max(max, Math.abs(w));
+      }
+    }
+  }
+  if (max > MAX_KOMPONENTE_MS) throw new Error(`Unplausible Strömung: ${max.toFixed(2)} m/s.`);
+  return max;
+}
+
+export function kodiereWert(w) {
+  if (!Number.isFinite(w)) return FEHLWERT;
+  return Math.max(-127, Math.min(127, Math.round(w / SKALA)));
+}
+
+export function dekodiereWert(k) {
+  return k === FEHLWERT ? NaN : k * SKALA;
+}
+
+// Ein Zeitblock als Int8: Reihenfolge Zeitschritt, Komponente (0 = u/Ost, 1 = v/Nord), Zelle.
+export function kodiereBlock(feld, zellen, von, anzahl) {
+  const n = zellen.length;
+  const daten = new Int8Array(anzahl * 2 * n);
+  for (let s = 0; s < anzahl; s++) {
+    const t = von + s;
+    const basisU = (s * 2) * n;
+    const basisV = (s * 2 + 1) * n;
+    for (let k = 0; k < n; k++) {
+      daten[basisU + k] = kodiereWert(feld.u[t][zellen[k]]);
+      daten[basisV + k] = kodiereWert(feld.v[t][zellen[k]]);
+    }
+  }
+  return daten;
+}
+
+// Zeitstempel für Dateinamen: 20261222T0315
+export function zeitText(ms) {
+  return new Date(ms).toISOString().slice(0, 16).replaceAll('-', '').replace(':', '');
+}
+
+// Zerlegt einen Tag in Blöcke à SCHRITTE_JE_BLOCK. Liefert die Beschreibung (Pfad relativ zum
+// Datenordner) und die Bytes je Block.
+export function baueTag(feld, zellen, gebietId, tagMs) {
+  const tagOrdner = `${gebietId}/${tagText(tagMs)}`;
+  const bloecke = [];
+  for (let von = 0; von < feld.zeiten.length; von += SCHRITTE_JE_BLOCK) {
+    const anzahl = Math.min(SCHRITTE_JE_BLOCK, feld.zeiten.length - von);
+    bloecke.push({
+      datei: `${tagOrdner}/${zeitText(feld.zeiten[von])}.bin.gz`,
+      von: new Date(feld.zeiten[von]).toISOString(),
+      schritte: anzahl,
+      daten: kodiereBlock(feld, zellen, von, anzahl),
+    });
+  }
+  return { zellenDatei: `${tagOrdner}/zellen.bin.gz`, bloecke };
+}
+
+// Gitter für index.json (Zellmittelpunkte; Werte gerundet, damit die Datei lesbar bleibt).
+export function gitterBeschreibung(gitter) {
+  const r = (x) => Math.round(x * 1e7) / 1e7;
+  return { ni: gitter.ni, nj: gitter.nj, lat0: r(gitter.lat0), lon0: r(gitter.lon0), dlat: r(gitter.dlat), dlon: r(gitter.dlon) };
+}
