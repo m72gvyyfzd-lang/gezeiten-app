@@ -330,3 +330,8 @@ Grundsatz: Der Strömungs-Tab bricht aus der schmalen Spalte (`max-width: 32rem`
 - **Nachtmodus:** Kartenkacheln werden per CSS-Filter abgedunkelt.
 - **Offen / später:** Echtgerät-Test durch Benni (Drehen, Safe Areas, Home-Bildschirm-App),
   OpenSeaMap-Seezeichen, Nordsee-Hintergrund (Abschnitt 11).
+- **Nachtrag Seekarte (22.12.2026):** Umschalter Straßenkarte/Seekarte im Bedienfeld. Seekarte =
+  BSH-Kartendienst (WMS) `gdi.bsh.de/mapservice_gs/NAUTHIS_*` in vier Maßstabsstufen je nach Zoom;
+  Flächen/Tiefen/Topographie unter der Strömung, Seezeichen und Hindernisse darüber. Die Ebene mit
+  den Blattrahmen ist weggelassen. Keine Ortsnamen (liefert der Dienst nicht). Die Ebenenliste
+  steht fest in `stroemung.js` (Stand 12/2026) – benennt das BSH Ebenen um, bleibt die Karte dort leer.

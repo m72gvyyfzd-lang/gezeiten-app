@@ -15,11 +15,12 @@
 //   index.json nicht mehr vorkommen, räumt stroemung.js weg.
 // - Kartenkacheln (OpenStreetMap): CACHE ZUERST, begrenzte Anzahl, damit die
 //   zuletzt angesehene Gegend auch ohne Netz erscheint.
-const CACHE_NAME = 'gezeiten-app-v6';
+const CACHE_NAME = 'gezeiten-app-v7';
 const STROEMUNG_CACHE = 'gezeiten-stroemung-v1';
 const KACHEL_CACHE = 'gezeiten-kacheln-v1';
 const KACHEL_HOST = 'tile.openstreetmap.org';
-const MAX_KACHELN = 400;
+const SEEKARTE_HOST = 'gdi.bsh.de'; // BSH-Seekarte (Kartendienst), nur der Pfad /mapservice_gs/
+const MAX_KACHELN = 600;
 const APP_SHELL = [
   './',
   './index.html',
@@ -82,7 +83,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET') return;
 
-  if (url.hostname === KACHEL_HOST) {
+  if (url.hostname === KACHEL_HOST || (url.hostname === SEEKARTE_HOST && url.pathname.startsWith('/mapservice_gs/'))) {
     event.respondWith(cacheZuerst(event.request, KACHEL_CACHE));
     event.waitUntil(begrenzeKacheln());
     return;

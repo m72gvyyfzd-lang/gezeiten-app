@@ -850,7 +850,6 @@ body[data-tab='stroemung'] .status-banner {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 450; /* über den Kacheln, unter den Leaflet-Knöpfen */
   pointer-events: none;
 }
 
@@ -862,6 +861,36 @@ body[data-tab='stroemung'] .status-banner {
 
 :root[data-theme='dunkel'] .strom-karte {
   background: #0d1a24;
+}
+
+/* Die Seekarte hat eigene Farben (Land gelb, Tiefen blau): nachts nur abdunkeln, nicht umkehren. */
+:root[data-theme='dunkel'] .strom-karte .seekarte .leaflet-tile {
+  filter: brightness(0.55) saturate(0.85);
+}
+
+:root[data-theme='dunkel'] .strom-karte .seezeichen .leaflet-tile {
+  filter: brightness(0.85);
+}
+
+.strom-karte[data-grund='see'] {
+  background: #ffffc4; /* wo kein Kartenblatt liegt (weit im Binnenland): Landfarbe der Seekarte */
+}
+
+:root[data-theme='dunkel'] .strom-karte[data-grund='see'] {
+  background: #8c8c6c;
+}
+
+/* Umschalter Straßenkarte/Seekarte: im Bedienfeld rechts neben der Uhrzeit */
+.strom-knopf.strom-grund {
+  flex: 0 0 auto;
+  align-self: center;
+  min-height: 1.9rem;
+  padding: 0.15rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+.strom-zeitzeile .strom-stand {
+  flex-basis: 100%;
 }
 
 /* Leaflets Voreinstellung (plus-lighter) erzeugt hier feine Nahtlinien zwischen den Kacheln. */

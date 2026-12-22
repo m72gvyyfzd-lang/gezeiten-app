@@ -72,6 +72,98 @@
 
   const el = {};
   let karte = null;
+  // ---------- Kartengrund: Straßenkarte (OpenStreetMap) oder Seekarte (BSH) ----------
+  // Die BSH-Seekartendaten kommen als Kartendienst (WMS) in vier Maßstabsstufen
+  // (2 Übersicht … 5 Hafen). Je Dienst und Stufe: [Vorsilbe, Ebenen]. Die Ebene mit den
+  // Blattrahmen (Navigational_System_of_Marks) ist weggelassen. Stand der Liste: 12/2026.
+  const SEEKARTE_DIENST = 'https://gdi.bsh.de/mapservice_gs/NAUTHIS_';
+  const SEEKARTE_EBENEN = {"SkinOfTheEarth":{"2":["General_",["Depth_area","Land_area"]],"3":["Coastal_",["Dredged_area","Depth_area","Land_area","Floating_Dock"]],"4":["Approach_",["Dredged_area","Depth_area","Land_area","Hulkes_and_Pontoons","Floating_Dock"]],"5":["Harbour_",["Dredged_area","Depth_area","Land_area","Hulkes_and_Pontoons","Floating_Dock"]]},"Hydrography":{"2":["General_",["Tides_Currents","Depths","Nature_of_the_Seabed","Offshore_Installations","Tracks_Routes","Areas_Limits"]],"3":["Coastel_",["Tides_Currents","Depths","Nature_of_the_Seabed","Fishing_Facility_Marine_Farm_Areas","Offshore_Installations","Tracks_Routes","Areas_Limits"]],"4":["Approach_",["Tides_Currents","Depths","Nature_of_the_Seabed","Fishing_Facility_Marine_Farm_Areas","Offshore_Installations","Tracks_Routes","Areas_Limits"]],"5":["Harbour_",["Tides_Currents","Depths","Nature_of_the_Seabed","Fishing_Facility_Marine_Farm_Point","Fishing_Facility_Marine_Farm_Areas","Offshore_Installations","Tracks_Routes","Areas_Limits"]]},"Topography":{"2":["General_",["Positions_Compass","Natural_Features","Cultural_Features","Landmarks","Ports"]],"3":["Coastel_",["Positions_Compass","Natural_Features","Cultural_Features","Landmarks","Ports"]],"4":["Approach_",["Positions_Compass","Natural_Features","Cultural_Features","Landmarks","Ports"]],"5":["Harbour_",["Positions_Compass","Natural_Features","Cultural_Features","Landmarks","Ports"]]},"AidsAndServices":{"2":["General_",["Lights","All_Other_Beacons","Lateral_Buoys","Cardinal_Buoys","All_Other_Buoys","Fog_Signals_Daymarks","Radio_Radar_Equipment","Services","Signal_Stations","Facility_Point_Feature","Facility_Area_Feature","Facility_Area_Feature_Label","Pilot_Office_Point","Pilot_Office_Area"]],"3":["Coastal_",["Lights","Lateral_Beacons","Cardinal_Beacons","All_Other_Beacons","Lateral_Buoys","Cardinal_Buoys","All_Other_Buoys","Mooring_Warping_Facility","Fog_Signals_Daymarks","Radio_Radar_Equipment","Services","Signal_Stations","Facility_Point_Feature","Facility_Area_Feature","Facility_Area_Feature_Label","Pilot_Office_Point","Pilot_Office_Area"]],"4":["Approach_",["Lights","Lateral_Beacons","Cardinal_Beacons","All_Other_Beacons","Lateral_Buoys","Cardinal_Buoys","All_Other_Buoys","Mooring_Warping_Facility","Fog_Signals_Daymarks","Radio_Radar_Equipment","Services","Signal_Stations","Facility_Point_Feature","Facility_Area_Feature","Facility_Area_Feature_Label","Pilot_Office_Point","Pilot_Office_Area"]],"5":["Harbour_",["Lights","Lateral_Beacons","Cardinal_Beacons","All_Other_Beacons","Lateral_Buoys","Cardinal_Buoys","All_Other_Buoys","Mooring_Warping_Facility","Fog_Signals_Daymarks","Radio_Radar_Equipment","Services","Signal_Stations","Facility_Point_Feature","Facility_Area_Feature","Facility_Area_Feature_Label","Pilot_Office_Point","Pilot_Office_Area"]]},"RocksWrecksObstructions":{"2":["General_",["Rocks","Wrecks_Depth_known","Wrecks_Depth_unknown","Dangerous_Wrecks_Depth_known","Wrecks_other","Foul_Ground","Obstruction"]],"3":["Coastal_",["Rocks","Wrecks_Depth_known","Wrecks_Depth_unknown","Dangerous_Wrecks_Depth_known","Wrecks_other","Foul_Ground","Obstruction","Wreck_and_Obstruction_Area"]],"4":["Approach_",["Rocks","Wrecks_Depth_known","Dangerous_Wrecks_Depth_known","Dangerous_Wrecks_Depth_unknown","Wrecks_other","Foul_Ground","Obstruction","Wreck_and_Obstruction_Area"]],"5":["Harbour_",["Rocks","Wrecks_Depth_known","Dangerous_Wrecks_Depth_known","Wrecks_other","Foul_Ground","Obstruction","Wreck_and_Obstruction_Area"]]}};
+  const SEEKARTE_GRUND = ['SkinOfTheEarth', 'Hydrography', 'Topography']; // unter der Strömung
+  const SEEKARTE_ZEICHEN = ['RocksWrecksObstructions', 'AidsAndServices']; // über der Strömungsfarbe
+  const STORAGE_KEY_GRUND = 'gezeiten:stroemung:grund';
+  let kartengrund = 'strasse';
+  let strassenEbene = null;
+  let seeEbenen = null; // { Dienstname: Leaflet-Ebene }
+  let seeStufe = 0;
+
+  function seekartenStufe(zoom) {
+    if (zoom < 9.5) return 2;
+    if (zoom < 11.5) return 3;
+    if (zoom < 13) return 4;
+    return 5;
+  }
+
+  // Ebenennamen eines Dienstes für eine Stufe. Flächen (Land/Wasser) werden von grob nach fein
+  // gestapelt, damit dort, wo ein feines Kartenblatt fehlt, das gröbere durchscheint.
+  function seekartenEbenen(dienst, stufe) {
+    const tabelle = SEEKARTE_EBENEN[dienst];
+    const namen = (st) => (tabelle[st] ? tabelle[st][1].map((n) => tabelle[st][0] + n) : []);
+    if (dienst !== 'SkinOfTheEarth') return namen(stufe).join(',');
+    const alle = [];
+    // mindestens bis Stufe 4: die groben Blätter enden an der Unterelbe hinter Glückstadt
+    for (let st = 2; st <= Math.max(stufe, 4); st++) alle.push(...namen(st));
+    return alle.join(',');
+  }
+
+  function aktualisiereSeekartenStufe() {
+    if (!seeEbenen) return;
+    const stufe = seekartenStufe(karte.getZoom());
+    if (stufe === seeStufe) return;
+    seeStufe = stufe;
+    for (const [dienst, ebene] of Object.entries(seeEbenen)) ebene.setParams({ layers: seekartenEbenen(dienst, stufe) });
+  }
+
+  function baueSeekarte() {
+    const scharf = L.Browser.retina;
+    seeStufe = seekartenStufe(karte.getZoom());
+    seeEbenen = {};
+    for (const dienst of [...SEEKARTE_GRUND, ...SEEKARTE_ZEICHEN]) {
+      const zeichen = SEEKARTE_ZEICHEN.includes(dienst);
+      const optionen = {
+        layers: seekartenEbenen(dienst, seeStufe),
+        format: 'image/png',
+        transparent: true,
+        version: '1.3.0',
+        tileSize: 512,
+        detectRetina: true,
+        maxZoom: 19,
+        crossOrigin: 'anonymous',
+        pane: zeichen ? 'seezeichen' : 'tilePane',
+        className: zeichen ? 'seezeichen' : 'seekarte',
+        attribution: zeichen
+          ? ''
+          : 'Seekarte: © <a href="https://www.bsh.de" target="_blank" rel="noopener">BSH</a> (GeoNutzV) · nicht zur Navigation',
+      };
+      // Auf scharfen Bildschirmen doppelt so viele Bildpunkte anfordern, Zeichen und Schrift gleich groß lassen
+      if (scharf) optionen.format_options = 'dpi:180';
+      seeEbenen[dienst] = L.tileLayer.wms(SEEKARTE_DIENST + dienst + '/ows', optionen);
+    }
+  }
+
+  function setzeKartengrund(art, merken) {
+    kartengrund = art === 'see' ? 'see' : 'strasse';
+    if (kartengrund === 'see') {
+      if (!seeEbenen) baueSeekarte();
+      seeStufe = 0;
+      aktualisiereSeekartenStufe();
+      strassenEbene.remove();
+      for (const ebene of Object.values(seeEbenen)) ebene.addTo(karte);
+    } else {
+      if (seeEbenen) for (const ebene of Object.values(seeEbenen)) ebene.remove();
+      strassenEbene.addTo(karte);
+    }
+    el.karte.dataset.grund = kartengrund;
+    el.grund.textContent = kartengrund === 'see' ? 'Straßenkarte' : 'Seekarte';
+    el.grund.setAttribute('aria-label', 'Kartengrund wechseln zu ' + el.grund.textContent);
+    if (merken) {
+      try {
+        localStorage.setItem(STORAGE_KEY_GRUND, kartengrund);
+      } catch {
+        /* Speichern ist nicht entscheidend */
+      }
+    }
+  }
+
   let leinwand = null;
   let flaeche = null; // Zwischenbild: alle Gebiete deckend, wird als Ganzes halbtransparent aufgelegt
   let index = null;
@@ -495,6 +587,9 @@
       leinwand.style.width = `${groesse.x}px`;
       leinwand.style.height = `${groesse.y}px`;
     }
+    // Die Leinwand liegt in einer Kartenebene (zwischen Kartengrund und Seezeichen) und wandert
+    // beim Verschieben mit – vor jedem Zeichnen wieder auf die linke obere Ecke setzen.
+    L.DomUtil.setPosition(leinwand, karte.containerPointToLayerPoint([0, 0]));
     const ctx = leinwand.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, groesse.x, groesse.y);
@@ -921,15 +1016,28 @@
     if (ansicht && Array.isArray(ansicht.mitte)) karte.setView(ansicht.mitte, ansicht.zoom);
     else karte.fitBounds(GESAMT_GRENZEN, { padding: [4, 4] });
     gemerkteMitte = { mitte: [karte.getCenter().lat, karte.getCenter().lng], zoom: karte.getZoom() };
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    strassenEbene = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       crossOrigin: 'anonymous', // damit der Service Worker die Kacheln für offline speichern kann
       attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
-    }).addTo(karte);
+    });
+    // Seezeichen liegen über der Strömungsfarbe (Leinwand: 450), aber unter den Knöpfen
+    karte.createPane('seezeichen').style.zIndex = 460;
+    karte.getPane('seezeichen').style.pointerEvents = 'none';
+    let gemerkterGrund = null;
+    try {
+      gemerkterGrund = localStorage.getItem(STORAGE_KEY_GRUND);
+    } catch {
+      /* dann eben die Straßenkarte */
+    }
+    setzeKartengrund(gemerkterGrund, false);
+    el.grund.addEventListener('click', () => setzeKartengrund(kartengrund === 'see' ? 'strasse' : 'see', true));
 
     leinwand = document.createElement('canvas');
     leinwand.className = 'strom-leinwand';
-    el.karte.appendChild(leinwand);
+    karte.createPane('stroemung').style.zIndex = 450; // über dem Kartengrund, unter den Seezeichen
+    karte.getPane('stroemung').style.pointerEvents = 'none';
+    karte.getPane('stroemung').appendChild(leinwand);
 
     karte.on('move zoom', planeZeichnen);
     karte.on('moveend zoomend', () => {
@@ -943,6 +1051,7 @@
     });
     karte.on('zoomend', () => {
       leinwand.style.visibility = '';
+      aktualisiereSeekartenStufe();
     });
     karte.on('click', (ereignis) => setzePunkt(ereignis.latlng));
 
@@ -1006,6 +1115,7 @@
       vor: 'strom-vor',
       jetzt: 'strom-jetzt',
       ort: 'strom-ort',
+      grund: 'strom-grund',
       meldung: 'strom-meldung',
       tide: 'strom-tide',
       tideLinie: 'strom-tide-linie',
