@@ -10,9 +10,8 @@ export const SCHRITTE_JE_BLOCK = 12; // 3 h
 export const MAX_KOMPONENTE_MS = 4; // größer = unplausibel
 const TAG_MS = 24 * 3600 * 1000;
 
-// Die vier BSH-Gebiete der Elbe. Priorität: In Überlappungen gilt das Gebiet mit der höheren
-// Zahl (feinere Auflösung vor gröberer, bei gleicher Auflösung stromaufwärts vor stromabwärts).
-// grenzen: Ausdehnung des BSH-Gitters (gemessen 12/2026), dient dem Zuschnitt der Überlappungen.
+// Die vier BSH-Gebiete der Elbe. grenzen: Ausdehnung des BSH-Gitters (gemessen 12/2026), dient
+// dem Zuschnitt der Überlappungen (siehe gehoertZu). prioritaet entscheidet nur bei Gleichstand.
 export const GEBIETE = [
   {
     id: 'AusAlt',
@@ -146,22 +145,50 @@ export function verdichte(datei, d) {
   };
 }
 
-function inGrenzen(lat, lon, g) {
-  return lat >= g.lat[0] && lat <= g.lat[1] && lon >= g.lon[0] && lon <= g.lon[1];
+// Abstand eines Punkts zum Rand eines Gitterbereichs (grob in km); negativ = außerhalb.
+function randAbstand(lat, lon, g) {
+  const KM_JE_GRAD_LAT = 111;
+  const KM_JE_GRAD_LON = 65; // bei 54° Nord
+  return Math.min(
+    (lat - g.lat[0]) * KM_JE_GRAD_LAT,
+    (g.lat[1] - lat) * KM_JE_GRAD_LAT,
+    (lon - g.lon[0]) * KM_JE_GRAD_LON,
+    (g.lon[1] - lon) * KM_JE_GRAD_LON,
+  );
+}
+
+// Wem gehört ein Punkt in der Überlappung zweier BSH-Gebiete? Dem Gebiet, in dem er am weitesten
+// vom Gitterrand entfernt liegt (bei Gleichstand der höheren Priorität). So verläuft die Naht in
+// der Mitte der Überlappung – weit weg von den Randzellen der Modelle, die oft leer sind oder
+// leicht abweichende Werte haben. Jeder Punkt gehört genau einem Gebiet: keine Lücke, nichts doppelt.
+export function gehoertZu(lat, lon, gebietId, gebiete = GEBIETE) {
+  const eigenes = gebiete.find((g) => g.id === gebietId);
+  const eigenerAbstand = randAbstand(lat, lon, eigenes.grenzen);
+  for (const g of gebiete) {
+    if (g === eigenes) continue;
+    const abstand = randAbstand(lat, lon, g.grenzen);
+    if (abstand < 0) continue;
+    if (abstand > eigenerAbstand || (abstand === eigenerAbstand && g.prioritaet > eigenes.prioritaet)) return false;
+  }
+  return true;
 }
 
 // Indizes der Zellen, die gespeichert werden: Wasser (zu irgendeinem Zeitpunkt ein Wert) und
-// nicht im Bereich eines Gebiets mit höherer Priorität.
+// in der Überlappung diesem Gebiet zugeordnet.
+// Zusammengefasste (größere) Zellen bleiben erhalten, sobald einer ihrer BSH-Gitterpunkte dem
+// Gebiet gehört – sonst bliebe an der Naht zu einem feineren Gebiet ein schmaler Spalt.
 export function waehleZellen(feld, gebietId, gebiete = GEBIETE) {
-  const eigenes = gebiete.find((g) => g.id === gebietId);
-  const vorrang = gebiete.filter((g) => g.prioritaet > eigenes.prioritaet);
   const { gitter, u } = feld;
+  const d = gebiete.find((g) => g.id === gebietId).dezimation ?? 1;
+  const halbLat = (gitter.dlat * (d - 1)) / (2 * d);
+  const halbLon = (gitter.dlon * (d - 1)) / (2 * d);
+  const ecken = d === 1 ? [[0, 0]] : [[-1, -1], [-1, 1], [1, -1], [1, 1]];
   const zellen = [];
   for (let j = 0; j < gitter.nj; j++) {
     const lat = gitter.lat0 + j * gitter.dlat;
     for (let i = 0; i < gitter.ni; i++) {
       const lon = gitter.lon0 + i * gitter.dlon;
-      if (vorrang.some((g) => inGrenzen(lat, lon, g.grenzen))) continue;
+      if (!ecken.some(([a, b]) => gehoertZu(lat + a * halbLat, lon + b * halbLon, gebietId, gebiete))) continue;
       const p = j * gitter.ni + i;
       if (u.some((f) => Number.isFinite(f[p]))) zellen.push(p);
     }
@@ -215,8 +242,10 @@ export function zeitText(ms) {
 
 // Zerlegt einen Tag in Blöcke à SCHRITTE_JE_BLOCK. Liefert die Beschreibung (Pfad relativ zum
 // Datenordner) und die Bytes je Block.
-export function baueTag(feld, zellen, gebietId, tagMs) {
-  const tagOrdner = `${gebietId}/${tagText(tagMs)}`;
+// Der Lauf steht im Ordnernamen: Ein neuerer Lauf für denselben Tag bekommt eigene Dateinamen,
+// damit gespeicherte (gecachte) Blöcke eines älteren Laufs nie mit neuen vermischt werden.
+export function baueTag(feld, zellen, gebietId, tagMs, laufText) {
+  const tagOrdner = `${gebietId}/${tagText(tagMs)}_${laufText}`;
   const bloecke = [];
   for (let von = 0; von < feld.zeiten.length; von += SCHRITTE_JE_BLOCK) {
     const anzahl = Math.min(SCHRITTE_JE_BLOCK, feld.zeiten.length - von);

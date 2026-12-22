@@ -798,3 +798,393 @@ body {
   stroke-dasharray: 2 4;
   opacity: 0.55;
 }
+
+/* ---------- Tab 4: Strömung (Karte, siehe stroemung.js) ---------- */
+
+/* Der Tab bricht aus der schmalen Spalte aus: Die Karte füllt alles zwischen Kopfzeile
+   und Tab-Leiste, die Bedienelemente schweben darüber. Die Seite selbst scrollt nicht. */
+body[data-tab='stroemung'] {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body[data-tab='stroemung'] .app-header {
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+
+body[data-tab='stroemung'] .app-header h1 {
+  font-size: 1.1rem;
+}
+
+body[data-tab='stroemung'] .app-main {
+  max-width: none;
+  padding: 0;
+  gap: 0;
+  min-height: 0;
+}
+
+body[data-tab='stroemung'] .app-footer,
+body[data-tab='stroemung'] .status-banner {
+  display: none;
+}
+
+.strom {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+}
+
+.strom-karte {
+  position: absolute;
+  inset: 0;
+  background: var(--farbe-akzent-schwach);
+  touch-action: none;
+  z-index: 0; /* eigene Ebene, damit Leaflets z-index nicht über Tab-Leiste/Dialoge ragt */
+}
+
+.strom-leinwand {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 450; /* über den Kacheln, unter den Leaflet-Knöpfen */
+  pointer-events: none;
+}
+
+/* Nachts die helle Karte abdunkeln (die Strömungsfarben bleiben unverändert). Der Filter sitzt
+   auf den einzelnen Kacheln – auf der ganzen Ebene entstünden feine Nahtlinien. */
+:root[data-theme='dunkel'] .strom-karte .leaflet-tile {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6);
+}
+
+:root[data-theme='dunkel'] .strom-karte {
+  background: #0d1a24;
+}
+
+/* Leaflets Voreinstellung (plus-lighter) erzeugt hier feine Nahtlinien zwischen den Kacheln. */
+.strom-karte .leaflet-tile {
+  mix-blend-mode: normal !important;
+}
+
+.strom-karte .leaflet-control-attribution {
+  font-size: 0.62rem;
+  background: color-mix(in srgb, var(--farbe-oberflaeche) 75%, transparent);
+  color: var(--farbe-text-schwach);
+}
+
+.strom-karte .leaflet-control-attribution a {
+  color: inherit;
+}
+
+.strom-karte .leaflet-bar a {
+  background: var(--farbe-oberflaeche);
+  color: var(--farbe-text);
+  border-color: var(--farbe-rand);
+}
+
+.strom-bedien,
+.strom-punkt {
+  position: absolute;
+  z-index: 2;
+  background: color-mix(in srgb, var(--farbe-oberflaeche) 88%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 0.9rem;
+  box-shadow: var(--schatten);
+}
+
+/* Standard = iPhone hochkant: kompakte Leiste unten, Punktinfo oben */
+.strom-bedien {
+  left: max(0.5rem, env(safe-area-inset-left));
+  right: max(0.5rem, env(safe-area-inset-right));
+  bottom: 1.4rem; /* Platz für die Kartenquelle (OSM) am unteren Rand */
+  padding: 0.55rem 0.7rem 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.strom-punkt {
+  top: 0.5rem;
+  left: max(0.5rem, env(safe-area-inset-left));
+  right: max(0.5rem, env(safe-area-inset-right));
+  padding: 0.45rem 0.5rem 0.45rem 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.strom-punkt[hidden] {
+  display: none;
+}
+
+.strom-punkt__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.82rem;
+  color: var(--farbe-text-schwach);
+}
+
+.strom-punkt__text strong {
+  font-size: 1rem;
+  color: var(--farbe-text);
+}
+
+.strom-zeitzeile {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.strom-zeitzeile strong {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.strom-stand {
+  font-size: 0.7rem;
+  color: var(--farbe-text-schwach);
+}
+
+.strom-stand--alt {
+  color: var(--farbe-warnung-text);
+  font-weight: 600;
+}
+
+.strom-regler {
+  width: 100%;
+  height: 2rem; /* große Anfassfläche */
+  margin: 0;
+  accent-color: var(--farbe-akzent);
+  touch-action: pan-y;
+}
+
+.strom-tide {
+  position: relative;
+  height: 2.5rem;
+  /* gleiche Breite wie die Regler-Schiene, damit die Marke zum Regler passt */
+  margin: 0 0.55rem -0.2rem;
+}
+
+.strom-tide[hidden] {
+  display: none;
+}
+
+.strom-tide svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.strom-tide__linie {
+  fill: none;
+  stroke: var(--farbe-akzent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.strom-tide__flaeche {
+  fill: var(--farbe-akzent-schwach);
+  stroke: none;
+}
+
+.strom-tide__marke {
+  stroke: var(--farbe-text);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.strom-tide__titel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0 0.25rem;
+  border-radius: 0.3rem;
+  font-size: 0.62rem;
+  color: var(--farbe-text-schwach);
+  background: color-mix(in srgb, var(--farbe-oberflaeche) 70%, transparent);
+}
+
+.strom-knoepfe {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.strom-knopf {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem; /* 44 pt */
+  padding: 0 0.4rem;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 0.7rem;
+  background: var(--farbe-oberflaeche);
+  color: var(--farbe-text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.strom-knopf:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.strom-knopf:active {
+  background: var(--farbe-akzent-schwach);
+}
+
+.strom-knopf--klein {
+  flex: none;
+  width: 2.75rem;
+}
+
+.strom-ort {
+  flex: 1.4;
+  text-overflow: ellipsis;
+}
+
+.strom-legende__balken {
+  height: 0.45rem;
+  border-radius: 0.3rem;
+  background: linear-gradient(
+    to right,
+    rgb(69, 117, 180),
+    rgb(145, 191, 219),
+    rgb(254, 224, 144),
+    rgb(252, 141, 89),
+    rgb(215, 48, 39)
+  );
+}
+
+.strom-legende__werte {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  color: var(--farbe-text-schwach);
+  margin-top: 0.1rem;
+}
+
+.strom-meldung {
+  margin: 0;
+  padding: 0.4rem 0.55rem;
+  border-radius: 0.6rem;
+  font-size: 0.8rem;
+  background: var(--farbe-warnung-bg);
+  color: var(--farbe-warnung-text);
+}
+
+.strom-meldung[hidden] {
+  display: none;
+}
+
+.strom-quelle {
+  margin: 0;
+  font-size: 0.62rem;
+  color: var(--farbe-text-schwach);
+}
+
+.strom-quelle a {
+  color: inherit;
+}
+
+/* Auf Handys wird mit zwei Fingern gezoomt – die Zoom-Knöpfe würden nur Platz kosten. */
+.strom-karte .leaflet-control-zoom {
+  display: none;
+}
+
+/* iPad und größer: Bedienfeld schwebt unten links, Punktinfo oben links, Zoom-Knöpfe sichtbar */
+@media (min-width: 700px) and (min-height: 501px) {
+  body[data-tab='stroemung'] .app-header h1 {
+    font-size: 1.25rem;
+  }
+
+  .strom-bedien {
+    right: auto;
+    left: max(1rem, env(safe-area-inset-left));
+    bottom: 1rem;
+    width: 24rem;
+    padding: 0.8rem 0.9rem 0.7rem;
+    gap: 0.55rem;
+  }
+
+  .strom-punkt {
+    right: auto;
+    left: max(1rem, env(safe-area-inset-left));
+    top: 1rem;
+    width: 24rem;
+  }
+
+  .strom-karte .leaflet-control-zoom {
+    display: block;
+  }
+}
+
+/* iPhone quer: wenig Höhe – Kopfzeile weg, Bedienfeld rechts neben der Karte, Tab-Leiste flach */
+@media (orientation: landscape) and (max-height: 500px) {
+  body[data-tab='stroemung'] {
+    padding-top: 0;
+    padding-bottom: calc(2.6rem + env(safe-area-inset-bottom));
+  }
+
+  body[data-tab='stroemung'] .app-header {
+    display: none;
+  }
+
+  body[data-tab='stroemung'] .tab-bar__label {
+    display: none;
+  }
+
+  body[data-tab='stroemung'] .tab-bar__btn {
+    padding: 0.55rem 0.4rem;
+  }
+
+  .strom-bedien {
+    left: auto;
+    top: 0.4rem;
+    bottom: 0.4rem;
+    right: max(0.4rem, env(safe-area-inset-right));
+    width: 15.5rem;
+    padding: 0.5rem 0.6rem;
+    gap: 0.35rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .strom-knoepfe {
+    flex-wrap: wrap;
+  }
+
+  .strom-ort {
+    flex-basis: 100%;
+  }
+
+  .strom-knopf {
+    min-height: 2.5rem;
+  }
+
+  .strom-punkt {
+    top: 0.4rem;
+    left: max(0.4rem, env(safe-area-inset-left));
+    right: calc(max(0.4rem, env(safe-area-inset-right)) + 16rem);
+  }
+
+  /* Kartenquelle nicht unter dem Bedienfeld verstecken */
+  .strom-karte .leaflet-bottom.leaflet-right {
+    right: calc(max(0.4rem, env(safe-area-inset-right)) + 16rem);
+  }
+
+  .strom-karte .leaflet-left {
+    left: env(safe-area-inset-left);
+  }
+}

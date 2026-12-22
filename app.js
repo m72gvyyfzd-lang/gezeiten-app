@@ -581,6 +581,10 @@ function wechsleTab(tabName) {
   if (el.zeitraumDialog.open) el.zeitraumDialog.close();
   if (el.favoritenDialog.open) el.favoritenDialog.close();
   if (tabName === 'brunsbuettel') renderBrunsbuettelTab();
+  // Der Strömungs-Tab (stroemung.js) nutzt die ganze Fläche; das Layout hängt an data-tab.
+  document.body.dataset.tab = tabName;
+  if (tabName === 'stroemung') window.Stroemung?.zeige();
+  else window.Stroemung?.verberge();
 }
 
 function initTabNavigation() {

@@ -93,7 +93,7 @@ async function verarbeiteTag(gebiet, auswahl, ziel, lokal) {
   const zellen = waehleZellen(feld, gebiet.id);
   if (zellen.length === 0) throw new Error('Keine Wasserzellen gefunden.');
   const max = pruefeWerte(feld, zellen);
-  const tag = baueTag(feld, zellen, gebiet.id, auswahl.tagMs);
+  const tag = baueTag(feld, zellen, gebiet.id, auswahl.tagMs, auswahl.laufText);
   await schreibe(ziel, tag.zellenDatei, gzipSync(Buffer.from(zellen.buffer), { level: 9 }));
   for (const b of tag.bloecke) await schreibe(ziel, b.datei, gzipSync(Buffer.from(b.daten.buffer), { level: 9 }));
   info(`  ${auswahl.name}: ${zellen.length} Zellen, max. Komponente ${max.toFixed(2)} m/s`);

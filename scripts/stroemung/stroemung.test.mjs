@@ -86,15 +86,16 @@ test('Verdichten 2×2: Mittel nur gültiger Werte, Gitter auf Blockmitte', () =>
   assert.equal(feld.u[0][1], 2); // nur der eine gültige Wert
 });
 
-test('Zellen: Land weg, trockenfallende Zellen bleiben, Überlappung geht an höhere Priorität', () => {
+test('Zellen: Land weg, trockenfallende Zellen bleiben, Überlappung wird in der Mitte geteilt', () => {
   const gebiete = [
-    { id: 'A', prioritaet: 1, grenzen: { lat: [0, 1], lon: [0, 3] } },
-    { id: 'B', prioritaet: 2, grenzen: { lat: [0, 1], lon: [1.5, 3] } },
+    { id: 'A', prioritaet: 1, grenzen: { lat: [0, 10], lon: [0, 3.2] } },
+    { id: 'B', prioritaet: 2, grenzen: { lat: [0, 10], lon: [1.8, 9] } },
   ];
-  const gitter = { ni: 3, nj: 1, lat0: 0.5, lon0: 0, dlat: 1, dlon: 1 }; // lon 0, 1, 2
-  const u = [Float32Array.from([0.1, NaN, 0.2]), Float32Array.from([0.1, 0.3, 0.2])];
-  assert.deepEqual([...waehleZellen({ gitter, u }, 'A', gebiete)], [0, 1]); // lon 2 gehört B
-  assert.deepEqual([...waehleZellen({ gitter, u }, 'B', gebiete)], [0, 1, 2]);
+  const gitter = { ni: 5, nj: 1, lat0: 5, lon0: 0, dlat: 1, dlon: 1 }; // lon 0, 1, 2, 3, 4
+  // Zelle 0 Land (nie ein Wert), Zelle 1 fällt zeitweise trocken; Überlappung bei lon 2 und 3
+  const u = [Float32Array.from([NaN, NaN, 0.2, 0.1, 0.1]), Float32Array.from([NaN, 0.3, 0.2, 0.1, 0.1])];
+  assert.deepEqual([...waehleZellen({ gitter, u }, 'A', gebiete)], [1, 2]); // lon 2 liegt tiefer in A
+  assert.deepEqual([...waehleZellen({ gitter, u }, 'B', gebiete)], [3, 4]); // lon 3 liegt tiefer in B
 });
 
 test('Kodierung: Int8 mit 0,025 m/s, begrenzt, Fehlwert für fehlende Werte', () => {
@@ -117,10 +118,10 @@ test('Blöcke: 8 Blöcke à 12 Schritte, Reihenfolge Schritt/Komponente/Zelle', 
   const zeiten = Array.from({ length: 96 }, (_, k) => TAG + (k + 1) * 900000);
   const u = zeiten.map((_, t) => Float32Array.from([t * 0.01, 1]));
   const v = zeiten.map(() => Float32Array.from([-0.5, NaN]));
-  const tag = baueTag({ zeiten, u, v }, Uint32Array.from([0, 1]), 'CuxBru', TAG);
-  assert.equal(tag.zellenDatei, 'CuxBru/20261222/zellen.bin.gz');
+  const tag = baueTag({ zeiten, u, v }, Uint32Array.from([0, 1]), 'CuxBru', TAG, '2026122112');
+  assert.equal(tag.zellenDatei, 'CuxBru/20261222_2026122112/zellen.bin.gz');
   assert.equal(tag.bloecke.length, 8);
-  assert.equal(tag.bloecke[1].datei, 'CuxBru/20261222/20261222T0315.bin.gz');
+  assert.equal(tag.bloecke[1].datei, 'CuxBru/20261222_2026122112/20261222T0315.bin.gz');
   const b = tag.bloecke[1].daten; // Schritte 12..23
   assert.deepEqual([...b.slice(0, 4)], [kodiereWert(0.12), 40, -20, FEHLWERT]);
   assert.deepEqual([...b.slice(4, 6)], [kodiereWert(0.13), 40]);

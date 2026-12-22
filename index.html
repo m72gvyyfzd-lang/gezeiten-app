@@ -18,6 +18,7 @@
     <meta name="apple-mobile-web-app-title" content="Benni's Gezeiten App" />
     <meta name="theme-color" content="#0b3d63" />
 
+    <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -121,6 +122,55 @@
           <button type="button" id="brunsbuettel-update" class="btn-sekundaer brunsbuettel-update">Update</button>
         </section>
       </section>
+
+      <section id="panel-stroemung" class="tab-panel strom" data-tab-panel="stroemung" hidden>
+        <div id="strom-karte" class="strom-karte" role="application" aria-label="Strömungskarte Elbe"></div>
+
+        <div id="strom-punkt" class="strom-punkt" hidden>
+          <div class="strom-punkt__text">
+            <strong id="strom-punkt-wert">—</strong>
+            <span id="strom-punkt-zusatz"></span>
+          </div>
+          <button type="button" id="strom-punkt-schliessen" class="strom-knopf strom-knopf--klein" aria-label="Punkt entfernen">
+            ✕
+          </button>
+        </div>
+
+        <div id="strom-bedien" class="strom-bedien">
+          <div class="strom-zeitzeile">
+            <strong id="strom-zeit">—</strong>
+            <span id="strom-stand" class="strom-stand"></span>
+          </div>
+          <input type="range" id="strom-regler" class="strom-regler" min="0" max="0" step="1" value="0" aria-label="Zeit" />
+          <div id="strom-tide" class="strom-tide" hidden>
+            <svg id="strom-tide-bild" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">
+              <path id="strom-tide-flaeche" class="strom-tide__flaeche" />
+              <path id="strom-tide-linie" class="strom-tide__linie" />
+              <line id="strom-tide-marke" class="strom-tide__marke" y1="0" y2="40" />
+            </svg>
+            <span id="strom-tide-titel" class="strom-tide__titel"></span>
+          </div>
+          <div class="strom-knoepfe">
+            <button type="button" id="strom-zurueck" class="strom-knopf" aria-label="15 Minuten zurück">−15</button>
+            <button type="button" id="strom-spiel" class="strom-knopf" aria-label="Abspielen">▶</button>
+            <button type="button" id="strom-vor" class="strom-knopf" aria-label="15 Minuten vor">+15</button>
+            <button type="button" id="strom-jetzt" class="strom-knopf">Jetzt</button>
+            <select id="strom-ort" class="strom-knopf strom-ort" aria-label="Zu Ort springen">
+              <option value="">Ort …</option>
+            </select>
+          </div>
+          <div class="strom-legende" aria-label="Farbskala Geschwindigkeit in Knoten">
+            <div class="strom-legende__balken"></div>
+            <div class="strom-legende__werte"><span>0</span><span>1</span><span>2</span><span>3</span><span>4+ kn</span></div>
+          </div>
+          <p id="strom-meldung" class="strom-meldung" hidden></p>
+          <p class="strom-quelle">
+            Strömung: <a href="https://www.bsh.de" target="_blank" rel="noopener">BSH</a>,
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, verdichtet ·
+            ohne Gewähr, nicht zur Navigation
+          </p>
+        </div>
+      </section>
     </main>
 
     <dialog id="zeitraum-dialog" class="app-dialog zeitraum-dialog">
@@ -160,6 +210,9 @@
       <button type="button" class="tab-bar__btn" data-tab="brunsbuettel" aria-pressed="false">
         <span class="tab-bar__icon" aria-hidden="true">⚓</span><span class="tab-bar__label">Brunsbüttel</span>
       </button>
+      <button type="button" class="tab-bar__btn" data-tab="stroemung" aria-pressed="false">
+        <span class="tab-bar__icon" aria-hidden="true">➜</span><span class="tab-bar__label">Strömung</span>
+      </button>
     </nav>
 
     <footer class="app-footer">
@@ -170,6 +223,8 @@
       </p>
     </footer>
 
+    <script src="vendor/leaflet/leaflet.js"></script>
+    <script src="stroemung.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

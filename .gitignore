@@ -1,0 +1,3 @@
+# Lokal erzeugte Strömungsdaten und Build-Ordner (werden von der GitHub Action erzeugt)
+/stroemung/
+/_site/

@@ -4,12 +4,14 @@ Eine kleine, eigenständige Web-App, die aktuelle Gezeitenvorhersagen (Hochwasse
 für Stationen an der deutschen Nordsee- und Ostseeküste anzeigt — installierbar auf iPhone/iPad
 als App-Icon auf dem Homescreen.
 
-Drei Tabs: **Suche** (Station suchen, Zeitraum wählen, als Favorit speichern), **Favoriten**
-(gespeicherte Stationen kompakt, Tippen öffnet die 5-Tage-Vorhersage) und **Brunsbüttel**
-(fest eingestellte Station mit Stammdaten, Tiefgang-Eingabe und Wasserstandskurve).
+Vier Tabs: **Suche** (Station suchen, Zeitraum wählen, als Favorit speichern), **Favoriten**
+(gespeicherte Stationen kompakt, Tippen öffnet die 5-Tage-Vorhersage), **Brunsbüttel**
+(fest eingestellte Station mit Stammdaten, Tiefgang-Eingabe und Wasserstandskurve) und
+**Strömung** (Karte der BSH-Strömungsvorhersage für die Elbe von der Außenelbe bis Hamburg).
 
-Sie besteht nur aus einfachen Dateien (HTML, CSS, JavaScript) — **kein** Node.js, kein Build-Schritt,
-keine npm-Pakete nötig. Das macht sie leicht verständlich und leicht anpassbar.
+Die App selbst besteht nur aus einfachen Dateien (HTML, CSS, JavaScript) — kein Build-Schritt,
+keine npm-Pakete. Das macht sie leicht verständlich und leicht anpassbar. Nur die Strömungsdaten
+werden automatisch von einer GitHub Action aufbereitet (siehe unten).
 
 ## Wie funktioniert das?
 
@@ -29,6 +31,32 @@ keine npm-Pakete nötig. Das macht sie leicht verständlich und leicht anpassbar
 - `manifest.webmanifest` + `sw.js` (Service Worker) sorgen dafür, dass sich die App wie eine
   "richtige" App aufs Homescreen legen lässt und auch offline sofort öffnet (die Live-Daten
   brauchen dafür natürlich trotzdem Internet).
+
+## Tab „Strömung"
+
+- **Was man sieht:** Karte (OpenStreetMap) mit Farbfläche nach Geschwindigkeit und Pfeilen in
+  Fließrichtung. Zeitregler in 15-Minuten-Schritten, „Jetzt", Abspielen. Tippen auf die Karte setzt
+  ein Fadenkreuz: Geschwindigkeit (kn), Richtung, Flut-/Ebbstrom und die nächste Kenterung an
+  diesem Punkt. Über dem Regler die Wasserstandskurve des nächstgelegenen Pegels.
+- **Daten:** Strömungsvorhersage des BSH (GRIB2, öffentliche BSH-Filebox), vier Gebiete, die
+  lückenlos anschließen: Außenelbe–Altenbruch (180 m), Cuxhaven–Brunsbüttel, Brunsbüttel–Pagensand,
+  Pagensand–Hamburg (je 90 m). Jeder BSH-Lauf (zweimal täglich) reicht bis zum Ende des Folgetags.
+  Lizenz **CC BY 4.0** — Quellenangabe steht in der App; die Daten werden verdichtet (nur
+  Wasserzellen, auf 0,025 m/s gerundet, Außenelbe auf 180 m gemittelt).
+- **Warum eine GitHub Action?** Der Browser darf die BSH-Dateien nicht direkt laden (kein CORS),
+  und sie sind groß (ca. 60 MB je Tag). `.github/workflows/pages.yml` holt sie viermal täglich,
+  rechnet sie mit `scripts/stroemung/aktualisiere-stroemung.mjs` in ein kompaktes Format um
+  (ca. 7 MB je Tag, in 3-Stunden-Blöcken) und veröffentlicht App + Daten auf GitHub Pages. Die Daten
+  landen nicht im Repo. Fällt der BSH-Server aus, bleibt der zuletzt veröffentlichte Stand online.
+- **Einmalige Einstellung:** Repo → Settings → Pages → Source: **„GitHub Actions"**.
+- **Von Hand anstoßen:** GitHub → Actions → „App + Strömungsdaten veröffentlichen" → Run workflow.
+  GitHub pausiert Zeitpläne nach 60 Tagen ohne Änderung am Repo — dann dort wieder einschalten.
+- **Code:** `stroemung.js` (Tab), `vendor/leaflet/` (Kartenbibliothek, lokal eingebunden),
+  `scripts/stroemung/` (Abruf und Umrechnung, GRIB-Leser aus der Epp Web App, Tests mit
+  `node --test 'scripts/**/*.test.mjs'`). Format und Hintergründe: `docs/PLAN-stroemungskarte.md`.
+- **Lokal mit Daten testen:**
+  `node scripts/stroemung/aktualisiere-stroemung.mjs --ziel stroemung` legt den Ordner `stroemung/`
+  an (steht in `.gitignore`), danach wie unten einen lokalen Server starten.
 
 ## Lokal ausprobieren
 

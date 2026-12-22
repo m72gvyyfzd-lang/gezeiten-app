@@ -1,6 +1,7 @@
 # Plan: Tab „Strömung“ (BSH-Strömungskarte Elbe)
 
-Stand: 10.12.2026 · Status: **geplant, noch nicht gebaut** (Umsetzung in einer späteren Session)
+Stand: 22.12.2026 · Status: **umgesetzt** (Stufen 1–3). Abweichungen vom ursprünglichen Plan
+stehen im Abschnitt 12.
 
 Vorbild ist die Strömungsanalyse der Epp Web App (Repo `m72gvyyfzd-lang/epp-webapp-core`,
 Tabs Brunsbüttel-EHF/Bützfleth). Hier wird sie als eigener Tab und ohne Server/Supabase umgesetzt.
@@ -86,8 +87,8 @@ Ordner auf der veröffentlichten Seite: `stroemung/`
 ```
 stroemung/
   index.json                     # Übersicht: Lauf, Zeitraum, Gebiete, Blöcke, Erstellzeit
-  <Gebiet>/maske.bin.gz          # Gitterdefinition + Liste der Wasserzellen (einmal je Gebiet)
-  <Gebiet>/<YYYYMMDD>_<HH>.bin.gz  # Zeitblock: 3 h = 12 Schritte, Int8 u/v je Wasserzelle
+  <Gebiet>/<Tag>_<Lauf>/zellen.bin.gz        # Liste der Wasserzellen (je Tag und BSH-Lauf)
+  <Gebiet>/<Tag>_<Lauf>/<Zeit>.bin.gz        # Zeitblock: 3 h = 12 Schritte, Int8 u/v je Wasserzelle
 ```
 
 - **Zeitblöcke à 3 h** (12 Schritte): je Gebiet und Block ca. 0,1–0,35 MB gzip.
@@ -306,3 +307,26 @@ Grundsatz: Der Strömungs-Tab bricht aus der schmalen Spalte (`max-width: 32rem`
 - Weitere Reviere (z. B. Nordfriesische/Ostfriesische Inseln `nfi`/`ofi`).
 - OpenSeaMap-Seezeichen, Fahrwasser-Linie.
 - Verknüpfung mit Favoriten (Strömung am Favoritenort).
+
+---
+
+## 12. Umsetzung (22.12.2026) – Abweichungen vom Plan
+
+- **Vorhersagezeitraum:** Das BSH liefert für die Elbe je Lauf nur den Lauftag und den Folgetag
+  (nicht übermorgen). Dateinamen: Lauf 00 UTC `_00`/`_01`, Lauf 12 UTC `_01`/`_02`. Die Pipeline
+  nimmt weiterhin bis zu drei Tage, falls das BSH je mehr liefert.
+- **Format:** Zellenliste je Tag **und Lauf** (`<Gebiet>/<Tag>_<Lauf>/…`) statt einer Maske je
+  Gebiet – trockenfallende Zellen unterscheiden sich je Tag, und ein neuer Lauf darf nie mit
+  gespeicherten Blöcken eines alten gemischt werden.
+- **Überlappungen:** Zellen, deren Mittelpunkt im Gitterbereich eines Gebiets höherer Priorität
+  liegt, werden weggelassen (PagHam > BruPag > CuxBru > AusAlt).
+- **Zeitplan:** viermal täglich (02:47, 08:47, 14:47, 20:47 UTC), weil das BSH die Dateien
+  gesammelt und zu wechselnden Zeiten hochlädt.
+- **Rückfall:** je Gebiet und Tag einzeln aus dem zuletzt veröffentlichten Stand (`--vorher`).
+- **Flut/Ebbe am Punkt:** örtliche Hauptstromrichtung aus der Zeitreihe am Punkt, nach „stromauf“
+  des Gebiets ausgerichtet; Kentern = nächster Vorzeichenwechsel entlang dieser Achse.
+- **Tidekurve:** Wasserstand des Pegels nächst der Kartenmitte (bzw. des Fadenkreuzes), über
+  den ganzen Datenzeitraum, direkt über dem Zeitregler.
+- **Nachtmodus:** Kartenkacheln werden per CSS-Filter abgedunkelt.
+- **Offen / später:** Echtgerät-Test durch Benni (Drehen, Safe Areas, Home-Bildschirm-App),
+  OpenSeaMap-Seezeichen, Nordsee-Hintergrund (Abschnitt 11).
