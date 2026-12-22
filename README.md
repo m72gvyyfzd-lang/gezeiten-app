@@ -38,10 +38,8 @@ werden automatisch von einer GitHub Action aufbereitet (siehe unten).
   Fließrichtung. Zeitregler in 15-Minuten-Schritten, „Jetzt", Abspielen. Tippen auf die Karte setzt
   ein Fadenkreuz: Geschwindigkeit (kn), Richtung, Flut-/Ebbstrom und die nächste Kenterung an
   diesem Punkt. Über dem Regler die Wasserstandskurve des nächstgelegenen Pegels.
-- **Kartengrund umschaltbar:** Straßenkarte (OpenStreetMap) oder Seekarte (BSH-Kartendienst
-  „NAUTHIS“: Tiefen, Tonnen, Feuer, Hindernisse; Nutzung nach GeoNutzV, **nicht zur Navigation**).
-  Die Seezeichen liegen über der Strömungsfarbe. Die Seekarte wird live vom BSH geladen; offline
-  bleiben nur zuletzt angesehene Ausschnitte.
+- **Seezeichen zuschaltbar:** Tonnen, Baken und Feuer aus OpenSeaMap (von Freiwilligen gepflegt,
+  **nicht zur Navigation**) liegen über der Strömungsfarbe; Schalter im Bedienfeld.
 - **Daten:** Strömungsvorhersage des BSH (GRIB2, öffentliche BSH-Filebox), vier Gebiete, die
   lückenlos anschließen: Außenelbe–Altenbruch (180 m), Cuxhaven–Brunsbüttel, Brunsbüttel–Pagensand,
   Pagensand–Hamburg (je 90 m). Jeder BSH-Lauf (zweimal täglich) reicht bis zum Ende des Folgetags.

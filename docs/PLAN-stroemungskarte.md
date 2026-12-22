@@ -335,3 +335,6 @@ Grundsatz: Der Strömungs-Tab bricht aus der schmalen Spalte (`max-width: 32rem`
   Flächen/Tiefen/Topographie unter der Strömung, Seezeichen und Hindernisse darüber. Die Ebene mit
   den Blattrahmen ist weggelassen. Keine Ortsnamen (liefert der Dienst nicht). Die Ebenenliste
   steht fest in `stroemung.js` (Stand 12/2026) – benennt das BSH Ebenen um, bleibt die Karte dort leer.
+- **Seekarte wieder entfernt (23.12.2026):** Der BSH-Kartendienst lud auf dem iPhone gar nicht und
+  auf dem iPad zu langsam, die Zoomstufen überzeugten nicht. Stattdessen: Straßenkarte bleibt,
+  OpenSeaMap-Seezeichen (`tiles.openseamap.org/seamark`) als zuschaltbare Ebene über der Strömung.

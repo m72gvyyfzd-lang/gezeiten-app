@@ -863,24 +863,12 @@ body[data-tab='stroemung'] .status-banner {
   background: #0d1a24;
 }
 
-/* Die Seekarte hat eigene Farben (Land gelb, Tiefen blau): nachts nur abdunkeln, nicht umkehren. */
-:root[data-theme='dunkel'] .strom-karte .seekarte .leaflet-tile {
-  filter: brightness(0.55) saturate(0.85);
-}
-
+/* Die Seezeichen behalten nachts ihre Farben (Rot/Grün/Gelb), nur leicht gedämpft. */
 :root[data-theme='dunkel'] .strom-karte .seezeichen .leaflet-tile {
-  filter: brightness(0.85);
+  filter: brightness(0.9);
 }
 
-.strom-karte[data-grund='see'] {
-  background: #ffffc4; /* wo kein Kartenblatt liegt (weit im Binnenland): Landfarbe der Seekarte */
-}
-
-:root[data-theme='dunkel'] .strom-karte[data-grund='see'] {
-  background: #8c8c6c;
-}
-
-/* Umschalter Straßenkarte/Seekarte: im Bedienfeld rechts neben der Uhrzeit */
+/* Schalter für die Seezeichen: im Bedienfeld rechts neben der Uhrzeit */
 .strom-knopf.strom-grund {
   flex: 0 0 auto;
   align-self: center;
