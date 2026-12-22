@@ -39,7 +39,10 @@
   ];
   const KN_MAX = 4;
   const FARB_STUFEN = 256;
-  const FLAECHEN_DECKKRAFT = 0.8;
+  const FLAECHEN_DECKKRAFT = 0.6; // die Karte darunter soll gut lesbar bleiben
+  // Unterhalb dieser Geschwindigkeit blendet die Farbe weich aus: Stillstand und trockengefallene
+  // Flächen (Watt, Vorland) bleiben frei, statt als „0 kn“ blau über dem Land zu liegen.
+  const AUSBLENDEN_UNTER_KN = 0.4;
 
   // Richtung „stromauf“ je Gebiet (Grad, rechtweisend). Dient nur dazu, die örtliche
   // Hauptstromrichtung in Flut (stromauf) und Ebbe (stromab) einzuteilen.
@@ -107,7 +110,9 @@
     // ImageData liegt als RGBA im Speicher; als Uint32 (little endian) ist das ABGR.
     for (let s = 0; s < FARB_STUFEN; s++) {
       const [r, g, b] = farbeFuerKn((s / (FARB_STUFEN - 1)) * KN_MAX);
-      farbTabelle[s] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+      const kn = (s / (FARB_STUFEN - 1)) * KN_MAX;
+      const alpha = Math.round(255 * Math.min(1, kn / AUSBLENDEN_UNTER_KN));
+      farbTabelle[s] = ((alpha << 24) | (b << 16) | (g << 8) | r) >>> 0;
     }
   }
 
@@ -418,11 +423,7 @@
 
   function zeichnePfeil(ctx, x, y, u, v) {
     const kn = Math.hypot(u, v) * MS_ZU_KN;
-    if (kn < 0.1) {
-      ctx.moveTo(x + 1.5, y);
-      ctx.arc(x, y, 1.5, 0, Math.PI * 2);
-      return;
-    }
+    if (kn < 0.1) return; // Stillstand: kein Pfeil
     const laenge = Math.min(36, 9 + kn * 9);
     const winkel = Math.atan2(-v, u); // Bildschirm: y nach unten
     const dx = Math.cos(winkel);

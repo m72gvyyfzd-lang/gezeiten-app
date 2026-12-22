@@ -8,6 +8,10 @@ export const SCHRITT_MS = 15 * 60 * 1000;
 export const SCHRITTE_JE_TAG = 96;
 export const SCHRITTE_JE_BLOCK = 12; // 3 h
 export const MAX_KOMPONENTE_MS = 4; // größer = unplausibel
+// Zellen, die sich den ganzen Tag langsamer bewegen, gelten als Land/Vorland und entfallen.
+// Das BSH-Modell führt solche Flächen für Sturmfluten mit; sie haben dann winzige Rechenwerte
+// (gemessen 12/2026: 8–20 % der Zellen je Gebiet unter 0,02 m/s, darüber bis 0,1 m/s kaum welche).
+export const MIN_BEWEGUNG_MS = 0.05;
 const TAG_MS = 24 * 3600 * 1000;
 
 // Die vier BSH-Gebiete der Elbe. grenzen: Ausdehnung des BSH-Gitters (gemessen 12/2026), dient
@@ -173,12 +177,13 @@ export function gehoertZu(lat, lon, gebietId, gebiete = GEBIETE) {
   return true;
 }
 
-// Indizes der Zellen, die gespeichert werden: Wasser (zu irgendeinem Zeitpunkt ein Wert) und
-// in der Überlappung diesem Gebiet zugeordnet.
+// Indizes der Zellen, die gespeichert werden: Wasser, das sich im Lauf des Tages irgendwann
+// merklich bewegt (siehe MIN_BEWEGUNG_MS), und in der Überlappung diesem Gebiet zugeordnet.
 // Zusammengefasste (größere) Zellen bleiben erhalten, sobald einer ihrer BSH-Gitterpunkte dem
 // Gebiet gehört – sonst bliebe an der Naht zu einem feineren Gebiet ein schmaler Spalt.
 export function waehleZellen(feld, gebietId, gebiete = GEBIETE) {
-  const { gitter, u } = feld;
+  const { gitter, u, v } = feld;
+  const bewegtSich = (p) => u.some((f, t) => Math.hypot(f[p], v[t][p]) >= MIN_BEWEGUNG_MS); // NaN zählt nicht
   const d = gebiete.find((g) => g.id === gebietId).dezimation ?? 1;
   const halbLat = (gitter.dlat * (d - 1)) / (2 * d);
   const halbLon = (gitter.dlon * (d - 1)) / (2 * d);
@@ -190,7 +195,7 @@ export function waehleZellen(feld, gebietId, gebiete = GEBIETE) {
       const lon = gitter.lon0 + i * gitter.dlon;
       if (!ecken.some(([a, b]) => gehoertZu(lat + a * halbLat, lon + b * halbLon, gebietId, gebiete))) continue;
       const p = j * gitter.ni + i;
-      if (u.some((f) => Number.isFinite(f[p]))) zellen.push(p);
+      if (bewegtSich(p)) zellen.push(p);
     }
   }
   return Uint32Array.from(zellen);

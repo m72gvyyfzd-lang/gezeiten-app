@@ -86,16 +86,18 @@ test('Verdichten 2×2: Mittel nur gültiger Werte, Gitter auf Blockmitte', () =>
   assert.equal(feld.u[0][1], 2); // nur der eine gültige Wert
 });
 
-test('Zellen: Land weg, trockenfallende Zellen bleiben, Überlappung wird in der Mitte geteilt', () => {
+test('Zellen: Land und stehende Flächen weg, trockenfallende bleiben, Überlappung in der Mitte geteilt', () => {
   const gebiete = [
     { id: 'A', prioritaet: 1, grenzen: { lat: [0, 10], lon: [0, 3.2] } },
     { id: 'B', prioritaet: 2, grenzen: { lat: [0, 10], lon: [1.8, 9] } },
   ];
-  const gitter = { ni: 5, nj: 1, lat0: 5, lon0: 0, dlat: 1, dlon: 1 }; // lon 0, 1, 2, 3, 4
-  // Zelle 0 Land (nie ein Wert), Zelle 1 fällt zeitweise trocken; Überlappung bei lon 2 und 3
-  const u = [Float32Array.from([NaN, NaN, 0.2, 0.1, 0.1]), Float32Array.from([NaN, 0.3, 0.2, 0.1, 0.1])];
-  assert.deepEqual([...waehleZellen({ gitter, u }, 'A', gebiete)], [1, 2]); // lon 2 liegt tiefer in A
-  assert.deepEqual([...waehleZellen({ gitter, u }, 'B', gebiete)], [3, 4]); // lon 3 liegt tiefer in B
+  const gitter = { ni: 6, nj: 1, lat0: 5, lon0: 0, dlat: 1, dlon: 1 }; // lon 0 … 5
+  // Zelle 0 Land (nie ein Wert), Zelle 1 fällt zeitweise trocken, Zelle 5 steht den ganzen Tag
+  // (Vorland: nur winzige Rechenwerte); Überlappung bei lon 2 und 3
+  const u = [Float32Array.from([NaN, NaN, 0.2, 0.1, 0.1, 0.01]), Float32Array.from([NaN, 0.3, 0.2, 0.1, 0.1, 0.02])];
+  const v = [new Float32Array(6), new Float32Array(6)];
+  assert.deepEqual([...waehleZellen({ gitter, u, v }, 'A', gebiete)], [1, 2]); // lon 2 liegt tiefer in A
+  assert.deepEqual([...waehleZellen({ gitter, u, v }, 'B', gebiete)], [3, 4]); // lon 3 tiefer in B, lon 5 steht
 });
 
 test('Kodierung: Int8 mit 0,025 m/s, begrenzt, Fehlwert für fehlende Werte', () => {
