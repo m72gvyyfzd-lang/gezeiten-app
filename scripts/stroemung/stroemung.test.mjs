@@ -34,13 +34,13 @@ const entpacke = (bytes) => {
 const SKRIPT = new URL('./aktualisiere-stroemung.mjs', import.meta.url).pathname;
 const TAG = Date.UTC(2026, 11, 22);
 
-test('Dateiname: Vorhersagetag je nach Lauf (00 UTC: _00/_01, 12 UTC: _01/_02)', () => {
+test('Dateiname: Vorhersagetag = Lauftag + VV (00 UTC: _00/_01, 12 UTC: _01/_02)', () => {
   const tag = (n) => new Date(leseDateiname(n).tagMs).toISOString().slice(0, 10);
   assert.equal(tag('Current_PagHam_2026122100_00.grb2'), '2026-12-21');
   assert.equal(tag('Current_PagHam_2026122100_01.grb2'), '2026-12-22');
-  assert.equal(tag('Current_PagHam_2026122112_01.grb2'), '2026-12-21');
-  assert.equal(tag('Current_PagHam_2026122112_02.grb2'), '2026-12-22');
-  assert.equal(tag('Current_CuxBru_2026123112_02.grb2'), '2027-01-01'); // Jahreswechsel
+  assert.equal(tag('Current_PagHam_2026122112_01.grb2'), '2026-12-22');
+  assert.equal(tag('Current_PagHam_2026122112_02.grb2'), '2026-12-23');
+  assert.equal(tag('Current_CuxBru_2026123112_02.grb2'), '2027-01-02'); // Jahreswechsel
   assert.equal(leseDateiname('Current_PagHam_2026122112_02.grb2.bz2'), null);
   assert.equal(leseDateiname('README.txt'), null);
 });
@@ -50,15 +50,16 @@ test('Auswahl: neuester Lauf je Gebiet und Tag, fremde Gebiete und Tage ignorier
   const auswahl = waehleDateien(
     [
       'Current_CuxBru_2026122100_01.grb2', // 22.12., älterer Lauf
-      'Current_CuxBru_2026122112_02.grb2', // 22.12., neuerer Lauf -> gewinnt
-      'Current_CuxBru_2026122112_01.grb2', // 21.12. -> kein Zieltag
-      'Current_CuxBru_2026122200_01.grb2', // 23.12.
+      'Current_CuxBru_2026122112_01.grb2', // 22.12., neuerer Lauf -> gewinnt
+      'Current_CuxBru_2026122100_00.grb2', // 21.12. -> kein Zieltag
+      'Current_CuxBru_2026122112_02.grb2', // 23.12., älterer Lauf
+      'Current_CuxBru_2026122200_01.grb2', // 23.12., neuerer Lauf -> gewinnt
       'Current_db_2026122112_03.grb2', // anderes Gebiet
     ],
     tage,
   );
   const cux = auswahl.get('CuxBru');
-  assert.equal(cux.get(TAG).name, 'Current_CuxBru_2026122112_02.grb2');
+  assert.equal(cux.get(TAG).name, 'Current_CuxBru_2026122112_01.grb2');
   assert.equal(cux.get(TAG + 86400000).name, 'Current_CuxBru_2026122200_01.grb2');
   assert.equal(cux.size, 2);
   assert.equal(auswahl.get('AusAlt').size, 0);
@@ -66,9 +67,12 @@ test('Auswahl: neuester Lauf je Gebiet und Tag, fremde Gebiete und Tage ignorier
 
 test('Zeitachse: 96 lückenlose Schritte ab 00:15 UTC, sonst Fehler', () => {
   const gut = Array.from({ length: 96 }, (_, k) => TAG + (k + 1) * 900000);
-  pruefeZeitachse(gut, TAG);
+  assert.deepEqual(pruefeZeitachse(gut, TAG), gut);
+  // BSH-Eigenheit: Datum im Dateikopf einen Tag zu früh -> Zeitachse wird auf den Tag laut Dateiname gelegt
+  assert.deepEqual(pruefeZeitachse(gut, TAG + 86400000), gut.map((t) => t + 86400000));
   assert.throws(() => pruefeZeitachse(gut.slice(1), TAG), /96/);
-  assert.throws(() => pruefeZeitachse(gut, TAG + 86400000), /erwartet/);
+  assert.throws(() => pruefeZeitachse(gut, TAG - 86400000), /erwartet/);
+  assert.throws(() => pruefeZeitachse(gut, TAG + 2 * 86400000), /erwartet/);
   const luecke = [...gut];
   luecke[50] += 900000;
   assert.throws(() => pruefeZeitachse(luecke, TAG), /Zeitschritt 50/);
@@ -137,8 +141,9 @@ const werteFn = (t, komp, p) => (p === 0 ? null : (komp === 0 ? 1 : -1) * (0.01 
 
 async function testOrdner() {
   const ordner = await mkdtemp(join(tmpdir(), 'stroemung-test-'));
-  const datei = baueTagesdatei({ grid: GRID, tag: new Date(TAG), werteFn });
-  await writeFile(join(ordner, 'Current_PagHam_2026122112_02.grb2'), Buffer.from(datei));
+  // Wie beim BSH: 12-UTC-Lauf vom 21.12., _01 = 22.12., im Dateikopf steht aber der 21.12.
+  const datei = baueTagesdatei({ grid: GRID, tag: new Date(TAG - 86400000), werteFn });
+  await writeFile(join(ordner, 'Current_PagHam_2026122112_01.grb2'), Buffer.from(datei));
   return ordner;
 }
 
@@ -147,7 +152,7 @@ test('Gesamtlauf: Datei rein, index.json + Blöcke raus, Werte stimmen nach Deko
   const ziel = join(lokal, 'aus');
   try {
     const { stdout } = await ausfuehren('node', [SKRIPT, '--ziel', ziel, '--lokal', lokal, '--jetzt', '2026-12-22T05:00:00Z']);
-    assert.match(stdout, /PagHam_2026122112_02\.grb2: 11 Zellen/);
+    assert.match(stdout, /PagHam_2026122112_01\.grb2: 11 Zellen/);
     const index = JSON.parse(await readFile(join(ziel, 'index.json'), 'utf8'));
     assert.equal(index.format, 'stroemung-v2');
     assert.equal(index.gebiete.length, 1);

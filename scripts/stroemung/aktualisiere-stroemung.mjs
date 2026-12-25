@@ -88,7 +88,7 @@ async function schreibe(ziel, pfad, bytes) {
 // Eine GRIB-Datei verarbeiten und ihre Dateien schreiben. Liefert den Tageseintrag für index.json.
 async function verarbeiteTag(gebiet, auswahl, ziel, lokal) {
   const datei = leseStroemungsDatei(await ladeGrib(auswahl.name, lokal));
-  pruefeZeitachse(datei.zeiten, auswahl.tagMs);
+  datei.zeiten = pruefeZeitachse(datei.zeiten, auswahl.tagMs); // Tag laut Dateiname, nicht laut Kopf
   const feld = verdichte(datei, gebiet.dezimation);
   const zellen = waehleZellen(feld, gebiet.id);
   if (zellen.length === 0) throw new Error('Keine Wasserzellen gefunden.');

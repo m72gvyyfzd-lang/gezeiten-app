@@ -42,7 +42,9 @@ werden automatisch von einer GitHub Action aufbereitet (siehe unten).
   **nicht zur Navigation**) liegen über der Strömungsfarbe; Schalter im Bedienfeld.
 - **Daten:** Strömungsvorhersage des BSH (GRIB2, öffentliche BSH-Filebox), vier Gebiete, die
   lückenlos anschließen: Außenelbe–Altenbruch (180 m), Cuxhaven–Brunsbüttel, Brunsbüttel–Pagensand,
-  Pagensand–Hamburg (je 90 m). Jeder BSH-Lauf (zweimal täglich) reicht bis zum Ende des Folgetags.
+  Pagensand–Hamburg (je 90 m). Das BSH rechnet zweimal täglich; der Mittagslauf reicht bis zum Ende des übernächsten Tags.
+  Welcher Tag in einer BSH-Datei steckt, sagt der Dateiname (Lauftag + Nummer) – das Datum im
+  Dateikopf ist bei den Mittagsläufen einen Tag zu früh.
   Lizenz **CC BY 4.0** — Quellenangabe steht in der App; die Daten werden verdichtet (nur
   Wasserzellen, auf 0,025 m/s gerundet, Außenelbe auf 180 m gemittelt).
 - **Warum eine GitHub Action?** Der Browser darf die BSH-Dateien nicht direkt laden (kein CORS),

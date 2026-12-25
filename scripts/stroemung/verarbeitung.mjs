@@ -50,17 +50,19 @@ export const GEBIETE = [
 const NAME_MUSTER = /^Current_([A-Za-z]+)_(\d{4})(\d{2})(\d{2})(\d{2})_(\d{2})\.grb2$/;
 
 // "Current_CuxBru_2026120912_02.grb2" -> { gebiet, laufMs, laufText, tagMs }
-// tagMs = UTC-Mitternacht des Vorhersagetags. Beobachtet (12/2026, Dateiköpfe geprüft):
-//   Lauf 00 UTC: _00 = Lauftag, _01 = Folgetag;  Lauf 12 UTC: _01 = Lauftag, _02 = Folgetag.
-// Die VV-Zählung beginnt also mit dem Tag, in dem der Lauf beginnt, beim 12-UTC-Lauf um eins
-// verschoben. Die Zeitachse jeder Datei wird zusätzlich geprüft (pruefeZeitachse).
+// tagMs = UTC-Mitternacht des Vorhersagetags = Lauftag + VV Tage:
+//   Lauf 00 UTC: _00 = Lauftag, _01 = Folgetag;  Lauf 12 UTC: _01 = Folgetag, _02 = übernächster Tag.
+// ACHTUNG: Maßgeblich ist der Dateiname, nicht das Datum im Dateikopf. Bei den 12-UTC-Läufen
+// steht im Kopf ein um einen Tag zu frühes Datum. Nachgewiesen am 25.12.2026 durch Vergleich
+// der Inhalte: 2026122412_01 ≙ 2026122500_00 (25.12.) und 2026122412_02 ≙ 2026122500_01 ≙
+// 2026122512_01 (26.12.), Abweichung jeweils nur 0,02 m/s; gegen den Nachbartag 0,39 m/s
+// (die Tide verschiebt sich um rund 50 Minuten je Tag).
 export function leseDateiname(name) {
   const m = NAME_MUSTER.exec(name);
   if (!m) return null;
   const [, gebiet, j, mo, t, h, vv] = m;
   const laufMs = Date.UTC(+j, +mo - 1, +t, +h);
-  const versatz = Number(vv) - (Number(h) >= 12 ? 1 : 0);
-  const tagMs = Date.UTC(+j, +mo - 1, +t) + versatz * TAG_MS;
+  const tagMs = Date.UTC(+j, +mo - 1, +t) + Number(vv) * TAG_MS;
   return { name, gebiet, laufMs, laufText: `${j}${mo}${t}${h}`, tagMs };
 }
 
@@ -93,17 +95,23 @@ export function waehleDateien(namen, tage, gebietIds = GEBIETE.map((g) => g.id))
   return auswahl;
 }
 
-// Prüft, dass eine gelesene Datei genau den erwarteten Tag in 96 lückenlosen Schritten abdeckt
-// (BSH: 00:15 bis 24:00 UTC). Wirft mit verständlicher Meldung.
+// Prüft, dass eine gelesene Datei einen ganzen Tag in 96 lückenlosen Schritten abdeckt
+// (BSH: 00:15 bis 24:00 UTC), und liefert die Zeitachse für den Tag laut Dateiname. Das Datum im
+// Dateikopf darf dabei einen Tag zu früh sein (siehe leseDateiname). Wirft mit verständlicher Meldung.
 export function pruefeZeitachse(zeiten, tagMs) {
   if (zeiten.length !== SCHRITTE_JE_TAG) {
     throw new Error(`Erwartet ${SCHRITTE_JE_TAG} Zeitschritte, gefunden ${zeiten.length}.`);
   }
-  zeiten.forEach((t, k) => {
+  const versatz = tagMs + SCHRITT_MS - zeiten[0];
+  if (versatz !== 0 && versatz !== TAG_MS) {
+    throw new Error(`Zeitschritt 0 ist ${new Date(zeiten[0]).toISOString()}, erwartet ${new Date(tagMs + SCHRITT_MS).toISOString()} (oder einen Tag früher).`);
+  }
+  return zeiten.map((t, k) => {
     const soll = tagMs + (k + 1) * SCHRITT_MS;
-    if (t !== soll) {
-      throw new Error(`Zeitschritt ${k} ist ${new Date(t).toISOString()}, erwartet ${new Date(soll).toISOString()}.`);
+    if (t + versatz !== soll) {
+      throw new Error(`Zeitschritt ${k} ist ${new Date(t).toISOString()}, erwartet ${new Date(soll - versatz).toISOString()}.`);
     }
+    return soll;
   });
 }
 

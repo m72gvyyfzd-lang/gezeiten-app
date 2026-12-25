@@ -338,3 +338,9 @@ Grundsatz: Der Strömungs-Tab bricht aus der schmalen Spalte (`max-width: 32rem`
 - **Seekarte wieder entfernt (23.12.2026):** Der BSH-Kartendienst lud auf dem iPhone gar nicht und
   auf dem iPad zu langsam, die Zoomstufen überzeugten nicht. Stattdessen: Straßenkarte bleibt,
   OpenSeaMap-Seezeichen (`tiles.openseamap.org/seamark`) als zuschaltbare Ebene über der Strömung.
+- **Korrektur Tageszuordnung (25.12.2026):** Die Angabe oben unter „Vorhersagezeitraum“ war falsch.
+  Richtig ist: Vorhersagetag = Lauftag + VV (Lauf 12 UTC: `_01` = Folgetag, `_02` = übernächster
+  Tag). Das Datum im Dateikopf der 12-UTC-Läufe ist einen Tag zu früh; die Pipeline hatte sich
+  darauf verlassen und zeigte deshalb ab dem Nachmittag die Strömung des Folgetags unter dem
+  heutigen Datum (Tide rund 50 Minuten verschoben). Nachweis und neue Regel: Kommentar bei
+  `leseDateiname` in `scripts/stroemung/verarbeitung.mjs`. Folge: Es gibt nun doch bis zu drei Tage.
